@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Pong</title>
+<meta name="claude:search" content="Ein spielbares Pong-Spiel für das Handy: Man steuert den unteren Schläger mit dem Finger und spielt gegen einen Computergegner. Hochformat-Spielfeld in einem roten Arcade-Gehäuse mit Pixel-Schrift. Klassisches Retro-Tischtennis-Videospiel, Arcade-Game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--case:#e0402f;--case2:#b52a1d;--field:#0f1c24;--ink:#fff6e8;--acc:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--case);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+:root[data-theme=dark] body,:root:not([data-theme=light]) body{background:light-dark(var(--case),#7a1b12)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{height:100dvh;display:flex;flex-direction:column;align-items:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));gap:10px}
+h1{font:400 clamp(20px,6vw,32px)/1.05 "Press Start 2P",monospace;margin:4px 0 0;color:var(--ink);text-shadow:3px 3px 0 var(--case2)}
+.screen{position:relative;flex:1;width:100%;max-width:520px;border-radius:18px;background:#1a1a1a;padding:10px;box-shadow:inset 0 0 0 4px #000,0 6px 0 var(--case2)}
+canvas{display:block;width:100%;height:100%;border-radius:10px;background:var(--field)}
+.overlay{position:absolute;inset:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;border-radius:10px;background:rgba(15,28,36,.82);padding:20px}
+.overlay[hidden]{display:none}
+.overlay h2{font:400 clamp(18px,5vw,26px)/1.3 "Press Start 2P",monospace;margin:0;color:var(--acc)}
+.overlay p{margin:0;max-width:30ch;color:var(--ink)}
+button{font:700 17px Rubik,sans-serif;min-height:48px;padding:0 28px;border:0;border-radius:999px;background:var(--acc);color:#1a1a1a;cursor:pointer;box-shadow:0 4px 0 #b8901a}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b8901a}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.bar{display:flex;gap:10px;align-items:center;width:100%;max-width:520px;justify-content:space-between}
+.bar button{min-height:44px;padding:0 18px;font-size:15px;background:var(--ink);box-shadow:0 4px 0 var(--case2)}
+.lvl{display:flex;gap:6px}
+.lvl button{padding:0 12px}
+.lvl button[aria-pressed=true]{background:var(--acc)}
+</style>
+<div class="wrap">
+  <h1>PONG</h1>
+  <div class="screen">
+    <canvas id="c"></canvas>
+    <div class="overlay" id="ov">
+      <h2 id="ovT">Bereit?</h2>
+      <p id="ovP">Zieh den Finger über das Spielfeld, um deinen Schläger unten zu steuern. Wer zuerst 7 Punkte hat, gewinnt.</p>
+      <button id="go">Spiel starten</button>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="lvl" role="group" aria-label="Schwierigkeit">
+      <button data-l="0" aria-pressed="false">Leicht</button>
+      <button data-l="1" aria-pressed="true">Mittel</button>
+      <button data-l="2" aria-pressed="false">Schwer</button>
+    </div>
+    <button id="pause">Pause</button>
+  </div>
+</div>
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const ov=document.getElementById('ov'),ovT=document.getElementById('ovT'),ovP=document.getElementById('ovP'),go=document.getElementById('go'),pb=document.getElementById('pause');
+const WIN=7,LV=[{ai:.045,sp:1},{ai:.075,sp:1.15},{ai:.12,sp:1.3}];
+let W=0,H=0,dpr=1,lvl=1,state='menu',last=0,flash=0;
+let me,cpu,ball,sc={me:0,cpu:0};
+try{const s=localStorage.getItem('pong-lvl');if(s!==null)lvl=+s}catch(e){}
+function setLvl(n){lvl=n;document.querySelectorAll('.lvl button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===n));try{localStorage.setItem('pong-lvl',n)}catch(e){}}
+setLvl(lvl);
+function size(){const r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);if(!me)reset();else{me.y=H-me.h*3;cpu.y=me.h*2}draw()}
+function pad(){const w=Math.max(60,W*.24),h=Math.max(10,H*.018);return{w,h,x:W/2-w/2}}
+function reset(){me=pad();me.y=H-me.h*3;cpu=pad();cpu.y=cpu.h*2;sc={me:0,cpu:0};serve(1)}
+function serve(dir){const r=Math.max(7,W*.022),s=H*.55*LV[lvl].sp;const a=(Math.random()*.6-.3);ball={x:W/2,y:H/2,r,vx:Math.sin(a)*s,vy:Math.cos(a)*s*dir,s};flash=.6}
+function start(){if(state==='over'||state==='menu')reset();state='play';ov.hidden=true;pb.textContent='Pause';last=performance.now();requestAnimationFrame(loop)}
+function pause(){if(state!=='play'){if(state==='pause')start();return}state='pause';pb.textContent='Weiter';show('Pause','Tippe auf Weiter, wenn du bereit bist.','Weiter')}
+function show(t,p,b){ovT.textContent=t;ovP.textContent=p;go.textContent=b;ov.hidden=false}
+function hit(p,top){const b=ball;if(b.x+b.r<p.x||b.x-b.r>p.x+p.w)return;if(top?(b.y-b.r<=p.y+p.h&&b.y>p.y&&b.vy<0):(b.y+b.r>=p.y&&b.y<p.y+p.h&&b.vy>0)){const off=((b.x-(p.x+p.w/2))/(p.w/2));const ang=off*1.0;b.s*=1.05;b.vx=Math.sin(ang)*b.s;b.vy=Math.cos(ang)*b.s*(top?1:-1);b.y=top?p.y+p.h+b.r:p.y-b.r;buzz()}}
+function buzz(){try{navigator.vibrate&&navigator.vibrate(10)}catch(e){}}
+function step(dt){const b=ball;if(flash>0){flash-=dt;return}
+b.x+=b.vx*dt;b.y+=b.vy*dt;
+if(b.x-b.r<0){b.x=b.r;b.vx=Math.abs(b.vx)}if(b.x+b.r>W){b.x=W-b.r;b.vx=-Math.abs(b.vx)}
+const tgt=(b.vy<0?b.x:W/2)-cpu.w/2;cpu.x+=(tgt-cpu.x)*Math.min(1,LV[lvl].ai*60*dt);cpu.x=Math.max(0,Math.min(W-cpu.w,cpu.x));
+hit(me,false);hit(cpu,true);
+if(b.y>H+b.r){sc.cpu++;point(-1)}else if(b.y<-b.r){sc.me++;point(1)}}
+function point(dir){if(sc.me>=WIN||sc.cpu>=WIN){state='over';const won=sc.me>sc.cpu;show(won?'Gewonnen!':'Verloren',`Endstand ${sc.me} : ${sc.cpu}. Noch eine Runde?`,'Nochmal');return}serve(dir)}
+function draw(){ctx.fillStyle='#0f1c24';ctx.fillRect(0,0,W,H);
+ctx.strokeStyle='rgba(255,246,232,.25)';ctx.setLineDash([10,10]);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();ctx.setLineDash([]);
+const fs=Math.max(22,W*.09);ctx.font=`${fs}px "Press Start 2P",monospace`;ctx.textAlign='right';ctx.fillStyle='rgba(255,246,232,.35)';
+ctx.fillText(sc.cpu,W-16,H/2-18);ctx.fillText(sc.me,W-16,H/2+fs+18);
+ctx.textAlign='left';ctx.font=`11px "Press Start 2P",monospace`;ctx.fillText('CPU',14,H/2-18);ctx.fillText('DU',14,H/2+29);
+if(!me)return;
+ctx.fillStyle='#ff6a55';rr(cpu);ctx.fillStyle='#ffd23f';rr(me);
+if(ball&&!(flash>0&&Math.floor(flash*8)%2)){ctx.fillStyle='#fff6e8';ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,7);ctx.fill()}}
+function rr(p){const r=p.h/2;ctx.beginPath();ctx.roundRect?ctx.roundRect(p.x,p.y,p.w,p.h,r):ctx.rect(p.x,p.y,p.w,p.h);ctx.fill()}
+function loop(t){if(state!=='play'){draw();return}const dt=Math.min(.033,(t-last)/1000);last=t;step(dt);draw();requestAnimationFrame(loop)}
+function move(x){const r=cv.getBoundingClientRect();me.x=Math.max(0,Math.min(W-me.w,x-r.left-me.w/2))}
+cv.addEventListener('pointerdown',e=>{move(e.clientX)});
+cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'&&!e.buttons)return;move(e.clientX)});
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')me.x=Math.max(0,me.x-W*.06);if(e.key==='ArrowRight')me.x=Math.min(W-me.w,me.x+W*.06);if(e.key===' '){e.preventDefault();state==='play'?pause():start()}});
+go.addEventListener('click',start);pb.addEventListener('click',pause);
+document.querySelectorAll('.lvl button').forEach(b=>b.addEventListener('click',()=>setLvl(+b.dataset.l)));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
+const ro=new ResizeObserver(size);ro.observe(cv);
+document.fonts&&document.fonts.ready.then(draw);
+}
+</script>
+</body>
