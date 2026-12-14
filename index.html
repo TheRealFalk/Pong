@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Pong</title>
 <meta name="claude:search" content="Ein spielbares Pong-Spiel für das Handy: Man steuert den unteren Schläger mit dem Finger und spielt gegen einen Computergegner. Hochformat-Spielfeld in einem roten Arcade-Gehäuse mit Pixel-Schrift. Klassisches Retro-Tischtennis-Videospiel, Arcade-Game.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e0402f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -101,4 +105,5 @@ const ro=new ResizeObserver(size);ro.observe(cv);
 document.fonts&&document.fonts.ready.then(draw);
 }
 </script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}</script>
 </body>
